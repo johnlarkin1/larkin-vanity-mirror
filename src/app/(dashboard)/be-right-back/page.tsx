@@ -1,6 +1,6 @@
 "use client";
 
-import { Users, Eye, MousePointerClick, Timer, RefreshCw, Globe, Download, Tag } from "lucide-react";
+import { Users, Eye, MousePointerClick, Timer, RefreshCw, Globe, Download, Gamepad2 } from "lucide-react";
 import { MetricCard } from "@/components/data-display/metric-card";
 import { StatGroup } from "@/components/data-display/stat-group";
 import { TimeSeriesChart } from "@/components/charts/time-series-chart";
@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { useDateRange } from "@/hooks/use-date-range";
 import { useBeRightBackAnalytics } from "@/hooks/use-be-right-back-analytics";
 import { ExternalLinkButton } from "@/components/ui/external-link-button";
+import { BreakdownList } from "@/components/data-display/breakdown-list";
 
 function formatDuration(seconds: number): string {
   if (seconds < 60) {
@@ -60,6 +61,9 @@ export default function BeRightBackPage() {
 
   const website = data?.website;
   const downloads = data?.downloads;
+  const site = data?.site;
+  const siteValue = (value: number | undefined) =>
+    isLoading ? "--" : site ? (value ?? 0).toLocaleString() : "Not set";
 
   const chartSeries = [
     { dataKey: "visitors", name: "Pageviews", color: "hsl(var(--chart-1))" },
@@ -110,15 +114,17 @@ export default function BeRightBackPage() {
       {/* Downloads Section */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCard
-          title="Total Downloads"
-          value={isLoading ? "--" : downloads?.totalDownloads.toLocaleString() ?? "--"}
+          title=".dmg Downloads (site)"
+          value={siteValue(site?.dmgDownloads)}
+          trendLabel="all time, site counter"
           icon={Download}
           isLoading={isLoading}
         />
         <MetricCard
-          title="Latest Version"
-          value={isLoading ? "--" : downloads?.latestVersion ?? "No releases"}
-          icon={Tag}
+          title={`Release Downloads${downloads?.latestVersion ? ` (${downloads.latestVersion})` : ""}`}
+          value={isLoading ? "--" : downloads?.totalDownloads.toLocaleString() ?? "--"}
+          trendLabel="all time, GitHub assets"
+          icon={Download}
           isLoading={isLoading}
         />
         <MetricCard
@@ -138,6 +144,98 @@ export default function BeRightBackPage() {
           isLoading={isLoading}
         />
       </div>
+
+      {/* Where visitors come from */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Traffic Sources</CardTitle>
+          <CardDescription>Pageviews by referring domain and page, from PostHog</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <Skeleton className="h-48 w-full" />
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2">
+              <BreakdownList title="Referrers" rows={data?.breakdown.referrers ?? []} />
+              <BreakdownList title="Pages" rows={data?.breakdown.pages ?? []} />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* /play arcade */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Gamepad2 className="h-4 w-4" />
+            Arcade
+          </CardTitle>
+          <CardDescription>
+            Scores posted to the berightback.xyz/play leaderboard in this period
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {isLoading ? (
+            <Skeleton className="h-32 w-full" />
+          ) : !site ? (
+            <p className="text-sm text-muted-foreground">
+              Set BE_RIGHT_BACK_DATABASE_URL to read the leaderboard from Neon.
+            </p>
+          ) : (
+            <>
+              <div className="flex gap-8 text-sm">
+                <div>
+                  <div className="text-2xl font-semibold tabular-nums">{site.arcade.totalRuns.toLocaleString()}</div>
+                  <div className="text-muted-foreground">runs posted</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-semibold tabular-nums">{site.arcade.players.toLocaleString()}</div>
+                  <div className="text-muted-foreground">distinct initials</div>
+                </div>
+              </div>
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Game</TableHead>
+                      <TableHead className="text-right">Runs</TableHead>
+                      <TableHead className="text-right">Players</TableHead>
+                      <TableHead className="text-right">Wins</TableHead>
+                      <TableHead className="text-right">Best Score</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {site.arcade.games.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                          No scores posted in this period
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      site.arcade.games.map((game) => (
+                        <TableRow key={game.game}>
+                          <TableCell className="font-medium">{game.game}</TableCell>
+                          <TableCell className="text-right tabular-nums">{game.runs.toLocaleString()}</TableCell>
+                          <TableCell className="text-right tabular-nums">{game.players.toLocaleString()}</TableCell>
+                          <TableCell className="text-right tabular-nums">{game.wins.toLocaleString()}</TableCell>
+                          <TableCell className="text-right tabular-nums">{game.bestScore.toLocaleString()}</TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+      {site && site.arcade.totalRuns > 0 && (
+        <TimeSeriesChart
+          title="Arcade Runs per Day"
+          data={site.arcade.timeSeries}
+          series={[{ dataKey: "runs", name: "Runs", color: "hsl(var(--chart-3))" }]}
+        />
+      )}
 
       {/* Releases Table */}
       {downloads && downloads.releases.length > 0 && (

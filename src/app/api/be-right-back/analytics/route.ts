@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPostHogAnalytics } from "@/lib/posthog";
+import { fetchPostHogAnalytics, fetchPostHogBreakdown } from "@/lib/posthog";
+import { fetchBeRightBackSiteStats } from "@/lib/be-right-back";
 import { fetchRepoReleases } from "@/lib/github";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -46,22 +47,28 @@ export async function GET(request: NextRequest) {
     const repoSlug = process.env.BE_RIGHT_BACK_GITHUB_REPO;
     const token = process.env.GITHUB_TOKEN;
 
-    // Fetch PostHog and GitHub Releases in parallel
-    const [website, downloads] = await Promise.all([
+    const [website, breakdown, downloads, site] = await Promise.all([
       fetchPostHogAnalytics("be-right-back", startDate, endDate),
+      fetchPostHogBreakdown("be-right-back", startDate, endDate),
       repoSlug
         ? (() => {
             const [owner, repo] = repoSlug.split("/");
             return fetchRepoReleases(owner, repo, token);
           })()
         : Promise.resolve(null),
+      fetchBeRightBackSiteStats(startDate, endDate).catch((err) => {
+        console.error("Error fetching Be Right Back site stats from Neon:", err);
+        return null;
+      }),
     ]);
 
     return NextResponse.json({
       success: true,
       data: {
         website,
+        breakdown,
         downloads,
+        site,
       },
     });
   } catch (error) {
