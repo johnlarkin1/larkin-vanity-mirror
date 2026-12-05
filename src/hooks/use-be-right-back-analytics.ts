@@ -5,12 +5,17 @@ import { format } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import type { PostHogAnalyticsData } from "@/lib/posthog";
 import type { GitHubReleasesData } from "@/lib/github";
+import type { BeRightBackSiteStats } from "@/lib/be-right-back";
+import type { TrafficBreakdown } from "@/types/traffic";
 
-export type { PostHogAnalyticsData, GitHubReleasesData };
+export type { PostHogAnalyticsData, GitHubReleasesData, BeRightBackSiteStats };
 
 export interface BeRightBackAnalyticsData {
   website: PostHogAnalyticsData;
+  breakdown: TrafficBreakdown;
   downloads: GitHubReleasesData | null;
+  /** Null when BE_RIGHT_BACK_DATABASE_URL is unset or Neon fails. */
+  site: BeRightBackSiteStats | null;
 }
 
 interface BeRightBackAnalyticsResponse {

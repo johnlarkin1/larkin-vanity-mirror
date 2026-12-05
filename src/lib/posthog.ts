@@ -1,6 +1,7 @@
 // PostHog API client for fetching analytics across multiple projects
 
 import { fetchWithTimeout } from "./fetch-with-timeout";
+import type { TrafficBreakdown, TrafficBreakdownRow } from "@/types/traffic";
 
 const API_TIMEOUT = 15000; // 15 seconds
 
@@ -518,4 +519,53 @@ export async function fetchTennisScorigamiAnalytics(
   endDate: string
 ): Promise<PostHogAnalyticsData> {
   return fetchPostHogAnalytics("tennis-scorigami", startDate, endDate);
+}
+
+async function fetchPageviewsBy(
+  config: PostHogConfig,
+  property: "$referring_domain" | "$pathname",
+  startDate: string,
+  endDate: string,
+  limit: number
+): Promise<TrafficBreakdownRow[]> {
+  const query = {
+    kind: "HogQLQuery",
+    query: `
+      SELECT properties.${property} AS label, count() AS count
+      FROM events
+      WHERE
+        event = '$pageview'
+        AND timestamp >= toDateTime('${startDate} 00:00:00')
+        AND timestamp <= toDateTime('${endDate} 23:59:59')
+      GROUP BY label
+      ORDER BY count DESC
+      LIMIT ${limit}
+    `,
+  };
+  const response = await postHogFetch<PostHogHogQLResponse>("/query/", config, { query });
+  return (response.results ?? []).map((row) => ({
+    label: row[0] === "$direct" ? "Direct" : row[0] ? String(row[0]) : "(none)",
+    count: Number(row[1]),
+  }));
+}
+
+/** Top referring domains and paths for pageviews in a date window. */
+export async function fetchPostHogBreakdown(
+  project: PostHogProject,
+  startDate: string,
+  endDate: string,
+  limit: number = 10
+): Promise<TrafficBreakdown> {
+  const config = getConfigForProject(project);
+  const cacheKey = `posthog-breakdown:${project}:${startDate}:${endDate}:${limit}`;
+  const cached = getCached<TrafficBreakdown>(cacheKey);
+  if (cached) return cached;
+
+  const [referrers, pages] = await Promise.all([
+    fetchPageviewsBy(config, "$referring_domain", startDate, endDate, limit),
+    fetchPageviewsBy(config, "$pathname", startDate, endDate, limit),
+  ]);
+  const data = { referrers, pages };
+  setCache(cacheKey, data);
+  return data;
 }

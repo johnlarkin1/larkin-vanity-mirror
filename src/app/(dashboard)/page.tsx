@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDateRange } from "@/hooks/use-date-range";
@@ -9,13 +10,30 @@ import {
   ConnectionStatus,
   ActivityFeed,
   QuickStats,
+  TrafficSpikes,
 } from "@/components/dashboard";
+import { buildTrafficDays } from "@/lib/traffic";
 
 export default function DashboardPage() {
   const { dateRange } = useDateRange();
   const { data, isLoading, isFetching, loadingStates, refetchAll } = useOverviewAnalytics({
     dateRange,
   });
+
+  const { rawData } = data;
+  const trafficDays = useMemo(
+    () =>
+      buildTrafficDays(dateRange, {
+        blog: rawData.blog?.timeSeries,
+        "be-right-back": rawData.beRightBack?.website.timeSeries,
+        "tennis-scorigami": rawData.tennisScorigami?.timeSeries,
+        "walk-in-the-parquet": rawData.walkInTheParquet?.documentation?.timeSeries,
+        odozi: rawData.odozi?.website.timeSeries,
+        afuera: rawData.afuera?.website.timeSeries,
+        "vanity-mirror": rawData.vanityMirror?.timeSeries,
+      }),
+    [dateRange, rawData]
+  );
 
   const handleRefresh = () => {
     refetchAll();
@@ -42,6 +60,8 @@ export default function DashboardPage() {
       </div>
 
       <HeroMetrics metrics={data.metrics} loadingStates={loadingStates} isLoading={isLoading} />
+
+      <TrafficSpikes days={trafficDays} isLoading={isLoading} />
 
       <div className="grid gap-6 md:grid-cols-2">
         <ActivityFeed items={data.activityFeed} loadingStates={loadingStates} isLoading={isLoading} />

@@ -1,4 +1,5 @@
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
+import type { TrafficBreakdown, TrafficBreakdownRow } from "@/types/traffic";
 
 interface ServiceAccountCredentials {
   type: string;
@@ -299,4 +300,39 @@ export async function fetchBlogAnalytics(
 ): Promise<BlogAnalyticsData> {
   const { propertyId } = getConfig();
   return fetchAnalyticsForProperty(propertyId, startDate, endDate);
+}
+
+async function fetchSessionsBy(
+  propertyId: string,
+  dimension: "sessionSource" | "landingPage",
+  startDate: string,
+  endDate: string,
+  limit: number
+): Promise<TrafficBreakdownRow[]> {
+  const [response] = await getClient().runReport({
+    property: `properties/${propertyId}`,
+    dateRanges: [{ startDate, endDate }],
+    dimensions: [{ name: dimension }],
+    metrics: [{ name: "sessions" }],
+    orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+    limit,
+  });
+  return (response.rows ?? []).map((row) => ({
+    label: row.dimensionValues?.[0]?.value || "(none)",
+    count: parseInt(row.metricValues?.[0]?.value ?? "0", 10),
+  }));
+}
+
+/** Top session sources and landing pages for a GA4 property in a date window. */
+export async function fetchGABreakdown(
+  propertyId: string,
+  startDate: string,
+  endDate: string,
+  limit: number = 10
+): Promise<TrafficBreakdown> {
+  const [referrers, pages] = await Promise.all([
+    fetchSessionsBy(propertyId, "sessionSource", startDate, endDate, limit),
+    fetchSessionsBy(propertyId, "landingPage", startDate, endDate, limit),
+  ]);
+  return { referrers, pages };
 }
