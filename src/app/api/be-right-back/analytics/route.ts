@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPostHogAnalytics, fetchPostHogBreakdown } from "@/lib/posthog";
+import {
+  fetchBeRightBackLaunchStats,
+  fetchPostHogAnalytics,
+  fetchPostHogBreakdown,
+} from "@/lib/posthog";
 import { fetchBeRightBackSiteStats } from "@/lib/be-right-back";
-import { fetchRepoReleases } from "@/lib/github";
+import { fetchRepoReleases, fetchRepoStats } from "@/lib/github";
 import { rateLimit } from "@/lib/rate-limit";
 
 export async function GET(request: NextRequest) {
@@ -47,14 +51,18 @@ export async function GET(request: NextRequest) {
     const repoSlug = process.env.BE_RIGHT_BACK_GITHUB_REPO;
     const token = process.env.GITHUB_TOKEN;
 
-    const [website, breakdown, downloads, site] = await Promise.all([
+    const [owner, repo] = repoSlug?.split("/") ?? [];
+
+    const [website, breakdown, launch, downloads, repoStats, site] = await Promise.all([
       fetchPostHogAnalytics("be-right-back", startDate, endDate),
       fetchPostHogBreakdown("be-right-back", startDate, endDate),
+      fetchBeRightBackLaunchStats(startDate, endDate),
+      repoSlug ? fetchRepoReleases(owner, repo, token) : Promise.resolve(null),
       repoSlug
-        ? (() => {
-            const [owner, repo] = repoSlug.split("/");
-            return fetchRepoReleases(owner, repo, token);
-          })()
+        ? fetchRepoStats(owner, repo, token).catch((err) => {
+            console.error("Error fetching Be Right Back repo stats:", err);
+            return null;
+          })
         : Promise.resolve(null),
       fetchBeRightBackSiteStats(startDate, endDate).catch((err) => {
         console.error("Error fetching Be Right Back site stats from Neon:", err);
@@ -67,7 +75,9 @@ export async function GET(request: NextRequest) {
       data: {
         website,
         breakdown,
+        launch,
         downloads,
+        repoStats,
         site,
       },
     });
