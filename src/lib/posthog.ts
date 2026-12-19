@@ -569,3 +569,88 @@ export async function fetchPostHogBreakdown(
   setCache(cacheKey, data);
   return data;
 }
+
+export interface BeRightBackLaunchStats {
+  visitors: number;
+  macVisitors: number;
+  dmgClickers: number;
+  githubClickers: number;
+  videoClickers: number;
+  dmgByButton: TrafficBreakdownRow[];
+  chapters: TrafficBreakdownRow[];
+}
+
+async function fetchUniqueUsersBy(
+  config: PostHogConfig,
+  where: string,
+  property: string,
+  startDate: string,
+  endDate: string
+): Promise<TrafficBreakdownRow[]> {
+  const query = {
+    kind: "HogQLQuery",
+    query: `
+      SELECT properties.${property} AS label, count(DISTINCT person_id) AS users
+      FROM events
+      WHERE ${where}
+        AND timestamp >= toDateTime('${startDate} 00:00:00')
+        AND timestamp <= toDateTime('${endDate} 23:59:59')
+      GROUP BY label
+      ORDER BY users DESC
+      LIMIT 15
+    `,
+  };
+  const response = await postHogFetch<PostHogHogQLResponse>("/query/", config, { query });
+  return (response.results ?? []).map((row) => ({
+    label: row[0] ? String(row[0]) : "(none)",
+    count: Number(row[1]),
+  }));
+}
+
+/** Be Right Back's download funnel and chapter reads, as distinct people. */
+export async function fetchBeRightBackLaunchStats(
+  startDate: string,
+  endDate: string
+): Promise<BeRightBackLaunchStats> {
+  const config = getConfigForProject("be-right-back");
+  const cacheKey = `posthog-brb-launch:${startDate}:${endDate}`;
+  const cached = getCached<BeRightBackLaunchStats>(cacheKey);
+  if (cached) return cached;
+
+  const dmgClick = "event = 'cta_clicked' AND properties.label = 'download_dmg'";
+  const funnelQuery = {
+    kind: "HogQLQuery",
+    query: `
+      SELECT
+        uniqIf(person_id, event = '$pageview'),
+        uniqIf(person_id, event = '$pageview' AND properties.$os = 'Mac OS X'),
+        uniqIf(person_id, ${dmgClick}),
+        uniqIf(person_id, event = '$autocapture' AND elements_chain_href ILIKE '%github.com/johnlarkin1/be-right-back%'),
+        uniqIf(person_id, event = '$autocapture' AND elements_chain_href ILIKE '%youtube.com/watch%')
+      FROM events
+      WHERE timestamp >= toDateTime('${startDate} 00:00:00')
+        AND timestamp <= toDateTime('${endDate} 23:59:59')
+    `,
+  };
+
+  const [funnel, dmgByButton, chapters] = await Promise.all([
+    postHogFetch<PostHogHogQLResponse>("/query/", config, { query: funnelQuery }),
+    fetchUniqueUsersBy(config, dmgClick, "location", startDate, endDate),
+    fetchUniqueUsersBy(config, "event = 'article_viewed'", "title", startDate, endDate),
+  ]);
+
+  const [visitors, macVisitors, dmgClickers, githubClickers, videoClickers] = (
+    funnel.results?.[0] ?? []
+  ).map(Number);
+  const data = {
+    visitors: visitors ?? 0,
+    macVisitors: macVisitors ?? 0,
+    dmgClickers: dmgClickers ?? 0,
+    githubClickers: githubClickers ?? 0,
+    videoClickers: videoClickers ?? 0,
+    dmgByButton,
+    chapters,
+  };
+  setCache(cacheKey, data);
+  return data;
+}

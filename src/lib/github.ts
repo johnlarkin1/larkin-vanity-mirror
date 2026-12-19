@@ -310,6 +310,22 @@ interface GitHubApiRelease {
   assets: GitHubApiReleaseAsset[];
 }
 
+export interface RepoStats {
+  stars: number;
+  forks: number;
+  watchers: number;
+}
+
+/** Star, fork and watcher counts for one repository. */
+export async function fetchRepoStats(owner: string, repo: string, token?: string): Promise<RepoStats> {
+  const response = await fetchWithAuth(`https://api.github.com/repos/${owner}/${repo}`, token);
+  if (!response.ok) {
+    throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+  }
+  const data = await response.json();
+  return { stars: data.stargazers_count, forks: data.forks_count, watchers: data.subscribers_count };
+}
+
 export interface GitHubReleaseAsset {
   name: string;
   downloadCount: number;

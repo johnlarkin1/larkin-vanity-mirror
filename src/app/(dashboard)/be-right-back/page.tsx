@@ -1,6 +1,6 @@
 "use client";
 
-import { Users, Eye, MousePointerClick, Timer, RefreshCw, Globe, Download, Gamepad2 } from "lucide-react";
+import { Users, Eye, MousePointerClick, Timer, RefreshCw, Globe, Download, Gamepad2, Rocket } from "lucide-react";
 import { MetricCard } from "@/components/data-display/metric-card";
 import { StatGroup } from "@/components/data-display/stat-group";
 import { TimeSeriesChart } from "@/components/charts/time-series-chart";
@@ -64,6 +64,22 @@ export default function BeRightBackPage() {
   const site = data?.site;
   const siteValue = (value: number | undefined) =>
     isLoading ? "--" : site ? (value ?? 0).toLocaleString() : "Not set";
+
+  const launch = data?.launch;
+  const repoStats = data?.repoStats;
+  const percentOfVisitors = (count: number) =>
+    launch && launch.visitors > 0 ? `${Math.round((count / launch.visitors) * 100)}% of visitors` : undefined;
+  const launchStats = launch
+    ? [
+        { label: "visitors", value: launch.visitors },
+        { label: "on a Mac", value: launch.macVisitors, note: percentOfVisitors(launch.macVisitors) },
+        { label: "clicked .dmg", value: launch.dmgClickers, note: percentOfVisitors(launch.dmgClickers) },
+        { label: "clicked to GitHub", value: launch.githubClickers },
+        { label: "opened an explainer", value: launch.videoClickers },
+        { label: "GitHub stars", value: repoStats?.stars },
+        { label: "GitHub forks", value: repoStats?.forks },
+      ]
+    : [];
 
   const chartSeries = [
     { dataKey: "visitors", name: "Pageviews", color: "hsl(var(--chart-1))" },
@@ -144,6 +160,42 @@ export default function BeRightBackPage() {
           isLoading={isLoading}
         />
       </div>
+
+      {/* Launch funnel */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Rocket className="h-4 w-4" />
+            Launch
+          </CardTitle>
+          <CardDescription>
+            Distinct people in this period, from PostHog, plus the public repo on GitHub
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {isLoading || !launch ? (
+            <Skeleton className="h-48 w-full" />
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4 lg:grid-cols-7">
+                {launchStats.map((stat) => (
+                  <div key={stat.label}>
+                    <div className="text-2xl font-semibold tabular-nums">
+                      {stat.value === undefined ? "--" : stat.value.toLocaleString()}
+                    </div>
+                    <div className="text-muted-foreground">{stat.label}</div>
+                    {stat.note && <div className="text-xs text-muted-foreground">{stat.note}</div>}
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-6 md:grid-cols-2">
+                <BreakdownList title=".dmg clicks by button" rows={launch.dmgByButton} />
+                <BreakdownList title="Chapters by readers" rows={launch.chapters} />
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Where visitors come from */}
       <Card>
